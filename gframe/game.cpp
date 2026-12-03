@@ -2093,6 +2093,8 @@ bool Game::MainLoop() {
 			smgr->drawAll();
 			driver->setMaterial(irr::video::IdentityMaterial);
 			ClearZBuffer(driver);//Without this, "animations" are drawn behind everything
+			const auto& renderSize = driver->getCurrentRenderTargetSize();
+			diceFX.Draw(driver, static_cast<int>(renderSize.Width), static_cast<int>(renderSize.Height));
 		} else if(is_building) {
 			if(is_siding)
 				discord.UpdatePresence(DiscordWrapper::DECK_SIDING);

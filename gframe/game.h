@@ -7,6 +7,7 @@
 #include <list>
 #include <atomic>
 #include "materials.h"
+#include "dice_fx.h"
 #include "settings_window.h"
 #include "config.h"
 #include "common.h"
@@ -644,6 +645,7 @@ public:
 	std::atomic<bool> closeDuelWindow{ false };
 	Signal closeDoneSignal;
 	DuelInfo dInfo;
+	DiceFX diceFX;
 	DiscordWrapper discord{};
 	ImageManager imageManager;
 	CorePtr ocgcore;

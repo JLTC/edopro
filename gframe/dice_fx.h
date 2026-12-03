@@ -1,13 +1,16 @@
 #ifndef DICE_FX_H
 #define DICE_FX_H
 
+#include <chrono>
 #include <cstdint>
 #include <mutex>
 #include <vector>
 
+namespace irr { namespace video { class IVideoDriver; } }
+
 namespace ygo {
 
-// Thread-safe handoff point between duel message parsing and future FX rendering.
+// Thread-safe bridge from duel message parsing to the render-thread effect.
 class DiceFX {
 public:
 	struct Roll {
@@ -16,21 +19,14 @@ public:
 		uint64_t sequence = 0;
 	};
 
-	void Record(uint8_t player, const std::vector<uint8_t>& results) {
-		std::lock_guard<std::mutex> lock(mutex_);
-		latest_.player = player;
-		latest_.results = results;
-		latest_.sequence++;
-	}
-
-	Roll Latest() const {
-		std::lock_guard<std::mutex> lock(mutex_);
-		return latest_;
-	}
+	void Record(uint8_t player, const std::vector<uint8_t>& results);
+	void Draw(irr::video::IVideoDriver* driver, int width, int height);
 
 private:
-	mutable std::mutex mutex_;
+	std::mutex mutex_;
 	Roll latest_;
+	std::chrono::steady_clock::time_point started_{};
+	bool active_ = false;
 };
 
 }

@@ -16,7 +16,6 @@
 #include "game_config.h"
 #include <irrlicht.h>
 #include "duelclient.h"
-#include "dice_fx.h"
 #include "client_card.h"
 #include "materials.h"
 #include "image_manager.h"
@@ -34,9 +33,6 @@
 
 #define DEFAULT_DUEL_RULE 5
 namespace ygo {
-namespace {
-DiceFX diceFX;
-}
 
 uint32_t DuelClient::connect_state = 0;
 std::vector<uint8_t> DuelClient::response_buf;
@@ -3881,7 +3877,7 @@ int DuelClient::ClientAnalyze(const uint8_t* msg, uint32_t len) {
 			results.push_back(res);
 			text += epro::format(L"[{}]", res);
 		}
-		diceFX.Record(player, results);
+		mainGame->diceFX.Record(player, results);
 		std::unique_lock<epro::mutex> lock(mainGame->gMutex);
 		mainGame->AddLog(text);
 		mainGame->stACMessage->setText(text.data());
