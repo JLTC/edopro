@@ -16,12 +16,6 @@ using Color = irr::video::SColor;
 constexpr float PI = 3.14159265358979323846f;
 constexpr auto ANIMATION_LENGTH = std::chrono::milliseconds(2900);
 
-Point Transform(Point point, Point center, float angle, float scale) {
-	const float cosine = std::cos(angle) * scale;
-	const float sine = std::sin(angle) * scale;
-	return { center.X + point.X * cosine - point.Y * sine,
-		center.Y + point.X * sine + point.Y * cosine };
-}
 
 void DrawPolygon(irr::video::IVideoDriver* driver, irr::video::SMaterial& material,
 		const std::vector<Point>& points, Color color) {
