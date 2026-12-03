@@ -185,7 +185,7 @@ void DiceFX::Draw(irr::video::IVideoDriver* driver, int width, int height) {
 	irr::video::SMaterial material;
 	material.Lighting = false;
 	material.ZBuffer = irr::video::ECFN_NEVER;
-	material.ZWriteEnable = false;
+	material.ZWriteEnable = irr::video::EZW_OFF;
 	material.BackfaceCulling = false;
 	material.MaterialType = irr::video::EMT_TRANSPARENT_VERTEX_ALPHA;
 	driver->setTransform(irr::video::ETS_WORLD, irr::core::IdentityMatrix);
