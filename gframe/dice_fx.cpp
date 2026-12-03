@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <initializer_list>
+#include <utility>
 #include <vector>
 #include <irrlicht.h>
 
@@ -93,72 +95,61 @@ void DrawRing(irr::video::IVideoDriver* driver, irr::video::SMaterial& material,
 	DrawQuads(driver, material, quads, color);
 }
 
-Point DiePoint(Point center, Point point, float angle, float size, float scale) {
-	return Transform({ point.X * size, point.Y * size }, center, angle, scale);
+struct Point3 { float x, y, z; };
+Point3 Rotate(Point3 p,float ax,float ay,float az) {
+ const float cx=std::cos(ax),sx=std::sin(ax),cy=std::cos(ay),sy=std::sin(ay),cz=std::cos(az),sz=std::sin(az);
+ const Point3 x{p.x,p.y*cx-p.z*sx,p.y*sx+p.z*cx}; const Point3 y{x.x*cy+x.z*sy,x.y,-x.x*sy+x.z*cy};
+ return {y.x*cz-y.y*sz,y.x*sz+y.y*cz,y.z};
 }
-
-void DrawDie(irr::video::IVideoDriver* driver, irr::video::SMaterial& material,
-		Point center, float size, float angle, float scale, uint8_t result, float alpha) {
-	const Point top(0.f, -0.72f), left(-1.f, -0.15f), right(1.f, -0.15f), faceCenter(0.f, 0.42f);
-	const Point lowerLeft(-1.f, 0.92f), bottom(0.f, 1.49f), lowerRight(1.f, 0.92f);
-	auto point = [&](Point p) { return DiePoint(center, p, angle, size, scale); };
-	auto face = [&](std::initializer_list<Point> shape, Color color) {
-		std::vector<Point> vertices;
-		vertices.reserve(shape.size());
-		for(auto p : shape) vertices.push_back(point(p));
-		DrawPolygon(driver, material, vertices, color);
-	};
-	auto color = [alpha](irr::u32 r, irr::u32 g, irr::u32 b) {
-		return Color(static_cast<irr::u32>(255.f * alpha), r, g, b);
-	};
-
-	// Shadow, two beveled sides, then the result face.
-	face({ left, faceCenter, bottom, lowerLeft }, color(24, 8, 31));
-	face({ right, lowerRight, bottom, faceCenter }, color(38, 10, 24));
-	face({ top, right, faceCenter, left }, color(43, 27, 49));
-
-	const Color edge = color(255, 64, 112);
-	const std::array<std::pair<Point, Point>, 9> edges{{
-		{top, right}, {right, lowerRight}, {lowerRight, bottom}, {bottom, lowerLeft},
-		{lowerLeft, left}, {left, top}, {right, faceCenter}, {left, faceCenter}, {faceCenter, bottom}
-	}};
-	for(const auto& edgeLine : edges)
-		DrawLine(driver, material, point(edgeLine.first), point(edgeLine.second), std::max(1.5f, size * 0.035f), edge);
-
-	const Point axisU = right - top;
-	const Point axisV = left - top;
-	std::array<Point, 6> pips{};
-	switch(result) {
-	case 1: pips = {{{0.5f, 0.5f}}}; break;
-	case 2: pips = {{{0.22f, 0.22f}, {0.78f, 0.78f}}}; break;
-	case 3: pips = {{{0.22f, 0.22f}, {0.5f, 0.5f}, {0.78f, 0.78f}}}; break;
-	case 4: pips = {{{0.22f, 0.22f}, {0.78f, 0.22f}, {0.22f, 0.78f}, {0.78f, 0.78f}}}; break;
-	case 5: pips = {{{0.22f, 0.22f}, {0.78f, 0.22f}, {0.5f, 0.5f}, {0.22f, 0.78f}, {0.78f, 0.78f}}}; break;
-	case 6: pips = {{{0.22f, 0.22f}, {0.78f, 0.22f}, {0.22f, 0.5f}, {0.78f, 0.5f}, {0.22f, 0.78f}, {0.78f, 0.78f}}}; break;
-	default: pips = {{{0.22f, 0.22f}, {0.78f, 0.22f}, {0.5f, 0.5f}, {0.22f, 0.78f}, {0.78f, 0.78f}}}; break;
-	}
-	const size_t pipCount = std::min<size_t>(result, 6);
-	for(size_t i = 0; i < pipCount; ++i) {
-		const float u = pips[i].X;
-		const float v = pips[i].Y;
-		const Point facePosition = top + axisU * u + axisV * v;
-		const Point pipCenter = point(facePosition);
-		const float radius = std::max(2.3f, size * 0.085f);
-		std::vector<Point> glow;
-		for(int j = 0; j < 12; ++j) {
-			const float a = 2.f * PI * j / 12.f;
-			glow.emplace_back(pipCenter.X + std::cos(a) * radius * 1.7f,
-				pipCenter.Y + std::sin(a) * radius * 1.7f);
-		}
-		DrawPolygon(driver, material, glow, color(255, 28, 72));
-		std::vector<Point> pip;
-		for(int j = 0; j < 12; ++j) {
-			const float a = 2.f * PI * j / 12.f;
-			pip.emplace_back(pipCenter.X + std::cos(a) * radius,
-				pipCenter.Y + std::sin(a) * radius);
-		}
-		DrawPolygon(driver, material, pip, color(255, 221, 227));
-	}
+Point Project(Point3 p,Point center,float size,float ax,float ay,float az,float scale) {
+ const auto r=Rotate(p,ax,ay,az); const float perspective=2.8f/(2.8f-r.z*0.38f);
+ return {center.X+r.x*size*perspective*scale,center.Y-r.y*size*perspective*scale};
+}
+struct CubeFace { std::array<int,4> corners; Point3 normal,center,axisU,axisV; uint8_t value; };
+void DrawDie(irr::video::IVideoDriver* driver,irr::video::SMaterial& material,Point center,float size,
+ float ax,float ay,float az,float scale,uint8_t result,float alpha) {
+ const std::array<Point3,8> vertices{{
+ {-1,-1,-1},{1,-1,-1},{1,1,-1},{-1,1,-1},{-1,-1,1},{1,-1,1},{1,1,1},{-1,1,1}}};
+ const std::array<CubeFace,6> faces{{
+ {{1,2,6,5},{1,0,0},{1,0,0},{0,0,-1},{0,1,0},1},
+ {{0,4,7,3},{-1,0,0},{-1,0,0},{0,0,1},{0,1,0},6},
+ {{3,7,6,2},{0,1,0},{0,1,0},{1,0,0},{0,0,-1},2},
+ {{0,1,5,4},{0,-1,0},{0,-1,0},{1,0,0},{0,0,1},5},
+ {{4,5,6,7},{0,0,1},{0,0,1},{1,0,0},{0,1,0},result},
+ {{0,3,2,1},{0,0,-1},{0,0,-1},{1,0,0},{0,-1,0},static_cast<uint8_t>(result<=6?7-result:1)}
+ }};
+ auto project=[&](Point3 p){return Project(p,center,size,ax,ay,az,scale);};
+ auto color=[alpha](irr::u32 r,irr::u32 g,irr::u32 b){return Color(static_cast<irr::u32>(255.f*alpha),r,g,b);};
+ struct VisibleFace { const CubeFace* face; float depth; }; std::vector<VisibleFace> visible;
+ for(const auto& face:faces) { const auto n=Rotate(face.normal,ax,ay,az); if(n.z>0.015f) visible.push_back({&face,Rotate(face.center,ax,ay,az).z}); }
+ std::stable_sort(visible.begin(),visible.end(),[](const auto& l,const auto& r){return l.depth<r.depth;});
+ const std::array<Color,6> colors{{color(46,10,25),color(24,8,31),color(38,10,24),color(29,12,35),color(48,29,54),color(20,7,24)}};
+ const Color edge=color(255,66,119);
+ for(const auto& item:visible) {
+  const auto& face=*item.face; std::vector<Point> polygon; for(int index:face.corners) polygon.push_back(project(vertices[index]));
+  DrawPolygon(driver,material,polygon,colors[&face-faces.data()]);
+  for(std::size_t i=0;i<polygon.size();++i) DrawLine(driver,material,polygon[i],polygon[(i+1)%polygon.size()],std::max(1.4f,size*0.035f),edge);
+  std::array<Point,6> grid{{{.22f,.22f},{.78f,.22f},{.5f,.5f},{.22f,.78f},{.78f,.78f},{.78f,.5f}}};
+  switch(face.value) {
+   case 1:grid={{{.5f,.5f}}};break;
+   case 2:grid={{{.22f,.22f},{.78f,.78f}}};break;
+   case 3:grid={{{.22f,.22f},{.5f,.5f},{.78f,.78f}}};break;
+   case 4:grid={{{.22f,.22f},{.78f,.22f},{.22f,.78f},{.78f,.78f}}};break;
+   case 5:grid={{{.22f,.22f},{.78f,.22f},{.5f,.5f},{.22f,.78f},{.78f,.78f}}};break;
+   case 6:grid={{{.22f,.22f},{.78f,.22f},{.22f,.5f},{.78f,.5f},{.22f,.78f},{.78f,.78f}}};break;
+   default:break;
+  }
+  const std::size_t n=std::min<std::size_t>(face.value,6);
+  for(std::size_t i=0;i<n;++i) {
+   const float u=grid[i].X*2.f-1.f,v=grid[i].Y*2.f-1.f;
+   Point3 local{face.center.x+face.axisU.x*u*.48f+face.axisV.x*v*.48f,
+    face.center.y+face.axisU.y*u*.48f+face.axisV.y*v*.48f,
+    face.center.z+face.axisU.z*u*.48f+face.axisV.z*v*.48f};
+   Point p=project(local); const float radius=std::max(1.8f,size*.075f*scale); std::vector<Point> glow,pip;
+   for(int j=0;j<12;++j){float q=2.f*PI*j/12.f;glow.emplace_back(p.X+std::cos(q)*radius*1.7f,p.Y+std::sin(q)*radius*1.7f);pip.emplace_back(p.X+std::cos(q)*radius,p.Y+std::sin(q)*radius);}
+   DrawPolygon(driver,material,glow,color(255,22,69)); DrawPolygon(driver,material,pip,color(255,222,230));
+  }
+ }
 }
 }
 
@@ -234,20 +225,24 @@ void DiceFX::Draw(irr::video::IVideoDriver* driver, int width, int height) {
 			Color(static_cast<irr::u32>(180.f * fade), 255, 100, 177));
 	}
 
-	const size_t count = roll.results.size();
-	const float size = std::min(43.f, width / (std::max<size_t>(count, 1) * 2.5f));
+	const std::size_t count = roll.results.size();
+	const float size = std::min(43.f, width / (std::max<std::size_t>(count, 1) * 2.5f));
 	const float spacing = size * 2.15f;
 	const float startX = center.X - spacing * (count - 1) * 0.5f;
 	const float bounce = 1.f + (1.f - progress) * 0.22f + 0.045f * std::sin(t * 15.f);
 	const float rotation = (1.f - progress) * 10.f * PI + 0.035f * std::sin(t * 12.f);
-	for(size_t i = 0; i < count; ++i) {
+	for(std::size_t i = 0; i < count; ++i) {
 		const float offsetY = 9.f * std::sin(t * 11.f + i * 1.7f) * (1.f - progress * 0.75f);
 		const Point dieCenter(startX + spacing * i, center.Y + offsetY);
 		const float radius = size * 1.75f;
 		DrawRing(driver, material, dieCenter, radius, -rotation * 0.18f,
 			Color(static_cast<irr::u32>(80.f * fade), 255, 24, 65), 3.f, 24);
-		DrawDie(driver, material, dieCenter, size, rotation + i * 0.21f, bounce,
-			roll.results[i], fade);
+		const float tumbling = (1.f - progress) * 8.f * PI;
+		DrawDie(driver, material, dieCenter, size,
+			0.52f + tumbling + 0.12f * std::sin(t * 13.f + i),
+			-0.44f + tumbling * 1.13f,
+			0.14f + tumbling * 0.82f + 0.08f * std::sin(t * 9.f),
+			bounce, roll.results[i], fade);
 	}
 }
 
